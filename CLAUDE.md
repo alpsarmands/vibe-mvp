@@ -11,7 +11,7 @@ Built with the `multi-agent-build` skill, **light mode** (researcher, implemente
 
 ## Hard rules for this project
 - Only the publishable key (`sb_publishable_...`) is ever used. Never the secret / service_role key, never the DB password, in code, chat or files. `.env.local` stays git-ignored.
-- Sign-in is email + password for everyone (D6), no anonymous sign-in. Supabase Auth: Confirm email OFF, min password 8, Realtime public access OFF (set 2026-12-09).
+- Sign-in is email + password for everyone (D6), no anonymous sign-in. Supabase Auth: Confirm email OFF, min password 8, Realtime public access OFF, sign-up/sign-in rate limit 100 per 5 min per IP (default was 30; raised for shared venue Wi-Fi) (all set 2026-12-09).
 - Every table has RLS; writes only through the SECURITY DEFINER RPCs; each security rule has a test (spec section 6).
 - Public repo: nothing private goes into it. Private notes live in the OS, not here.
 - No em dashes in anything a reader sees.

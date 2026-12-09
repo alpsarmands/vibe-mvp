@@ -22,7 +22,7 @@ Built with the `multi-agent-build` skill, **light mode** (researcher, implemente
 - Security review 2: 0 blockers, 3 concerns, all fixed (D11) and live: open redirect on login, venue join lockout, invisible characters, headline rule, API-callable event trigger function. SQL tests 01 to 04, the C1 unit test and the vote race pass. Accepted for v1: C2 full fix, ZWJ emoji, 4 notes (`docs/handoffs/backlog.md`).
 - Production is redeployed with the D11 fixes. Voting, retract, results and end-session were verified on the real backend with 3 browsers. Pushed to the public repo (025f6ca). Deadline missed: the tester pass was stopped, the product-user pass and gate B were not done.
 - Test data cleaned up: throwaway users deleted (only the owner's account remains, sessions/ideas/votes empty), the Edge Function secret `ALLOWED_ORIGINS` is back to production + localhost:3000 (checked with a CORS preflight).
-- Not done: gate B, tester and product-user passes, a real phone-width check, a load test (declined), the 0.92 default re-run end to end, `docs/spec.md` from the built code. Next: decide whether to continue (restart tester, then product-user, then gate B).
+- Not done: gate B, tester and product-user passes, a real phone-width check, a load test (declined), the 0.92 default re-run end to end, `docs/spec.md` from the built code. **SHELVED 2026-12-09 by the owner.** To resume: tester, product-user pass with a phone check (ideally on a real phone), gate B, then `docs/spec.md`. Test accounts must be created fresh and deleted afterwards.
 
 ## Notes
 - `notes/log.md`: dated history. Read when resuming.

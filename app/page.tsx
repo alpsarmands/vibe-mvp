@@ -1,7 +1,7 @@
 export default function Home() {
   return (
     <main className="flex flex-1 items-center justify-center p-8">
-      <h1 className="text-2xl font-semibold">vibe-mvp</h1>
+      <h1 className="text-2xl font-semibold">Brainstorm Live</h1>
     </main>
   );
 }

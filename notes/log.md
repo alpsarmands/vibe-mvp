@@ -1,5 +1,7 @@
 # Log
 
+- 2026-12-09 (gate B): owner accepted v1 as is (D13). Project stays shelved with v1 live.
+
 - 2026-12-09 (tester pass, live API): 105 automated checks against the live backend with 4 fresh throwaway users (`tests/live_api.test.mjs`, `tests/live_username.test.mjs`; report `docs/handoffs/04_test_report.md`). 101 pass first run; of 4 fails 3 were test faults (re-checked, pass), 1 real and low: `add_idea` with a NUL character returns raw Postgres text "unsupported Unicode escape sequence" instead of one of the 8 allowed codes (nothing stored, no leak). Privacy, no-token denial, direct-write denial, host-only actions, server timers, vote limits under parallel load and merge at 0.92 all pass. `tsc` and the safe_next test pass. Throwaway users deleted afterwards (only the owner remains), scratch credentials removed. Not done: phone-width check (the Chrome window cannot be resized to phone width here and the app forbids framing), product-user pass, gate B, SQL tests 01 to 04 re-run, open redirect and HTML escaping in a real browser.
 
 - 2026-12-09 (shelved): owner shelved the project after the cleanup and push. v1 stays live at the production URL. Left out: tester pass (est. 20 to 40 min), product-user pass (20 to 30 min), phone-width check, gate B, spec.md.

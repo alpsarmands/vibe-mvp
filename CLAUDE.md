@@ -20,7 +20,9 @@ Built with the `multi-agent-build` skill, **light mode** (researcher, implemente
 - Built and live on the real backend: database (3 migrations), Edge Function, UI. SQL tests 01 to 04 pass live (04 re-run after D12).
 - Real-backend 3-browser run found one real bug: the merge threshold 0.85 merged unrelated ideas with the gte-small model. Measured and fixed (D10), then nudged to 0.92 (D12) after a second run: an unrelated idea sharing the words "Monday meeting" scored 0.907. Known limit: gte-small scores are compressed, so the gap between true and false pairs is thin (heuristic, not a guarantee).
 - Security review 2: 0 blockers, 3 concerns, all fixed (D11) and live: open redirect on login, venue join lockout, invisible characters, headline rule, API-callable event trigger function. SQL tests 01 to 04, the C1 unit test and the vote race pass. Accepted for v1: C2 full fix, ZWJ emoji, 4 notes (`docs/handoffs/backlog.md`).
-- Production is redeployed with the D11 fixes. Still to do: finish the voting and results run, tester, product-user, gate B, push (needs a yes).
+- Production is redeployed with the D11 fixes. Voting, retract, results and end-session were verified on the real backend with 3 browsers. Pushed to the public repo (025f6ca). Deadline missed: the tester pass was stopped, the product-user pass and gate B were not done.
+- Test data cleaned up: throwaway users deleted (only the owner's account remains, sessions/ideas/votes empty), the Edge Function secret `ALLOWED_ORIGINS` is back to production + localhost:3000 (checked with a CORS preflight).
+- Not done: gate B, tester and product-user passes, a real phone-width check, a load test (declined), the 0.92 default re-run end to end, `docs/spec.md` from the built code. Next: decide whether to continue (restart tester, then product-user, then gate B).
 
 ## Notes
 - `notes/log.md`: dated history. Read when resuming.

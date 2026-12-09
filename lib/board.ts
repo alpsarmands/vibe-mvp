@@ -3,7 +3,8 @@ import type { Group } from "./types";
 
 export type BoardVariant = "host" | "phone";
 
-const BASE: Record<BoardVariant, number> = { host: 140, phone: 96 };
+// Phone base 112 (was 96): at 360 px a 96 px note was too narrow and broke words mid-word.
+const BASE: Record<BoardVariant, number> = { host: 140, phone: 112 };
 const CAP: Record<BoardVariant, number> = { host: 2.4, phone: 1.8 };
 const GOLDEN_ANGLE = 137.5 * (Math.PI / 180);
 

@@ -24,6 +24,8 @@ export function StickyNote({
   size,
   onOpen,
   showTotal,
+  positioned = false,
+  fontRatio = 0.15,
   ...motionProps
 }: {
   group: Group;
@@ -31,8 +33,15 @@ export function StickyNote({
   onOpen: (group: Group) => void;
   /** Show the vote total as dots (host screen). On phones the vote strip below the note shows it. */
   showTotal?: boolean;
+  /**
+   * Take the note out of the normal flow (absolute, top-left of its parent), so an x/y transform places it.
+   * The host spiral needs this: its notes sit in a zero-size container and would otherwise stack vertically.
+   */
+  positioned?: boolean;
+  /** Font size as a share of the note size. Phones use a smaller share so a long word still fits a small note. */
+  fontRatio?: number;
 } & NoteMotionProps) {
-  const fontPx = Math.max(12, Math.round(size * 0.15));
+  const fontPx = Math.max(12, Math.round(size * fontRatio));
   const lines = Math.max(2, Math.floor((size - 36) / (fontPx * 1.25)) - (showTotal ? 1 : 0));
   const versions = group.idea_count;
 
@@ -43,6 +52,7 @@ export function StickyNote({
       aria-label={`${group.rep_text}. ${group.author_count} ${group.author_count === 1 ? "person" : "people"}, ${group.vote_total} ${group.vote_total === 1 ? "vote" : "votes"}. Open details.`}
       className={cn(
         "flex flex-col justify-between overflow-hidden rounded-md border p-2.5 text-left text-zinc-950 shadow-md",
+        positioned && "absolute top-0 left-0",
         "cursor-pointer transition-shadow hover:shadow-xl",
         noteColor(group.id),
       )}

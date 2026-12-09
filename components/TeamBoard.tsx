@@ -77,6 +77,7 @@ function SpiralBoard({ groups, onOpen }: { groups: Group[]; onOpen: (group: Grou
                 group={group}
                 size={placed.size}
                 showTotal
+                positioned
                 onOpen={onOpen}
                 initial={{ x: placed.x - placed.size / 2, y: placed.y - placed.size / 2, scale: 0, opacity: 0, rotate: tiltFor(group.id) }}
                 animate={{ x: placed.x - placed.size / 2, y: placed.y - placed.size / 2, scale: 1, opacity: 1, rotate: tiltFor(group.id) }}
@@ -117,7 +118,7 @@ function PhoneGrid({
             className="flex flex-col gap-1.5"
             style={{ width: size }}
           >
-            <StickyNote group={group} size={size} onOpen={onOpen} animate={{ rotate: tiltFor(group.id) }} />
+            <StickyNote group={group} size={size} fontRatio={0.13} onOpen={onOpen} animate={{ rotate: tiltFor(group.id) }} />
             <div className="flex items-center justify-between gap-1.5">
               <span className={cn("text-sm font-semibold tabular-nums", group.vote_total === 0 && "text-muted-foreground")}>
                 {group.vote_total} {group.vote_total === 1 ? "vote" : "votes"}

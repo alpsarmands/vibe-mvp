@@ -6,6 +6,8 @@
 --
 -- Cast: H host, A B Y participants of session S1 (anonymous), X outsider, R creates sessions until the
 -- limit (and later joins S2), Z fails join codes until the limit. S2 is a second session with names shown.
+-- Sections 12 and 13 (review fixes, decision D11) use a third session S3: V hosts it, M is a member (invisible
+-- characters in ideas), N1 and N2 are newcomers behind one venue IP (the per-IP join limit).
 -- The clock of a transaction is fixed, so every rate limit window below is "now" for the whole file.
 -- The test calls the functions exactly like the app does (role authenticated, JWT claims with the user id).
 
@@ -129,6 +131,10 @@ create function t.ux() returns uuid language sql immutable as $$ select '0000000
 create function t.uy() returns uuid language sql immutable as $$ select '00000000-0000-4000-8000-0000000000b5'::uuid $$;
 create function t.ur() returns uuid language sql immutable as $$ select '00000000-0000-4000-8000-0000000000b6'::uuid $$;
 create function t.uz() returns uuid language sql immutable as $$ select '00000000-0000-4000-8000-0000000000b7'::uuid $$;
+create function t.uv() returns uuid language sql immutable as $$ select '00000000-0000-4000-8000-0000000000b8'::uuid $$;
+create function t.um() returns uuid language sql immutable as $$ select '00000000-0000-4000-8000-0000000000b9'::uuid $$;
+create function t.un1() returns uuid language sql immutable as $$ select '00000000-0000-4000-8000-0000000000ba'::uuid $$;
+create function t.un2() returns uuid language sql immutable as $$ select '00000000-0000-4000-8000-0000000000bb'::uuid $$;
 
 insert into auth.users (id, aud, role) values
   (t.uh(), 'authenticated', 'authenticated'),
@@ -137,7 +143,11 @@ insert into auth.users (id, aud, role) values
   (t.ux(), 'authenticated', 'authenticated'),
   (t.uy(), 'authenticated', 'authenticated'),
   (t.ur(), 'authenticated', 'authenticated'),
-  (t.uz(), 'authenticated', 'authenticated');
+  (t.uz(), 'authenticated', 'authenticated'),
+  (t.uv(), 'authenticated', 'authenticated'),
+  (t.um(), 'authenticated', 'authenticated'),
+  (t.un1(), 'authenticated', 'authenticated'),
+  (t.un2(), 'authenticated', 'authenticated');
 
 -- ===========================================================================
 -- 1. Doors: anon, a user without a sub claim, internal functions
@@ -837,6 +847,112 @@ begin
                       '23514', 'a join code outside the alphabet violates the CHECK');
   perform t.err_state(format('insert into public.sessions (host_id, title, prompt, join_code, solo_seconds, team_seconds, votes_per_user, phase) values (%L, ''T'', ''P'', ''CCCCCC'', 60, 60, 3, ''bogus'')', t.uh()),
                       '23514', 'an unknown phase violates the CHECK');
+end;
+$$;
+
+-- ===========================================================================
+-- 12. Invisible characters in ideas (review N3, decision D11): add_idea and update_idea
+--     Built with chr() on purpose: a pasted zero-width or Latvian character can be lost on the way into the editor.
+-- ===========================================================================
+do $$
+declare
+  v_r jsonb;
+  v_sid uuid;
+  v_id uuid;
+  v_cp int;
+begin
+  perform t.as_user(t.uv());
+  v_r := public.create_session('Invisible characters', 'Prompt', 60, 60, 3, true);
+  v_sid := (v_r ->> 'session_id')::uuid;
+  perform t.put('sid3', v_sid::text);
+  perform t.put('code3', v_r ->> 'join_code');
+  perform t.as_user(t.um());
+  perform t.ok((public.join_session(v_r ->> 'join_code', 'Mara') ->> 'ok')::boolean, 'M joins S3');
+  perform t.as_user(t.uv());
+  perform public.advance_phase(v_sid, 'lobby');
+
+  perform t.as_user(t.um());
+  -- the review's case: a body of one zero-width space (U+200B) was accepted before
+  perform t.err(format('select public.add_idea(%L, %L)', v_sid, chr(8203)), 'invalid_input', 'add_idea: a body made only of U+200B');
+  perform t.err(format('select public.add_idea(%L, %L)', v_sid, ' ' || chr(8203) || E'\t'), 'invalid_input', 'add_idea: U+200B between spaces and a tab');
+
+  -- every kind in the rejected list, inside an otherwise normal body
+  foreach v_cp in array array[8203, 8204, 8205, 8206, 8207, 8234, 8235, 8236, 8237, 8238, 8288, 8289, 8292, 8294, 8297, 65279,
+                              1, 7, 11, 12, 14, 27, 31, 127, 133, 159] loop
+    perform t.err(format('select public.add_idea(%L, %L)', v_sid, 'Solar' || chr(v_cp) || 'tiles'), 'invalid_input',
+                  'add_idea: code point ' || v_cp || ' is rejected');
+  end loop;
+  perform t.ok(t.owner_int(format('select count(*) from public.ideas where session_id = %L', v_sid)) = 0, 'nothing was stored by the rejected bodies');
+
+  -- what was allowed before stays allowed: normal text, Latvian letters, an emoji, tab, line break, carriage return,
+  -- and characters just outside the rejected ranges (U+00A0, U+200A, U+2010, U+FEFE)
+  foreach v_cp in array array[9, 10, 13, 160, 8202, 8208, 65278] loop
+    v_id := public.add_idea(v_sid, 'Solar' || chr(v_cp) || 'tiles');
+    perform t.ok(v_id is not null, 'add_idea: code point ' || v_cp || ' is still accepted');
+  end loop;
+  v_id := public.add_idea(v_sid, 'Solar roof tiles for every school');
+  perform t.ok(v_id is not null, 'add_idea: a normal body is accepted');
+  perform t.ok(public.add_idea(v_sid, chr(256) || 'bolu d' || chr(257) || 'rzs ' || chr(128512)) is not null, 'add_idea: Latvian letters and an emoji are accepted');
+
+  -- update_idea: a right-to-left override (U+202E) is rejected, the old text stays, a normal edit works
+  perform t.err(format('select public.update_idea(%L, %L)', v_id, 'Solar' || chr(8238) || 'sloohcs'), 'invalid_input',
+                'update_idea: a body with U+202E');
+  perform t.err(format('select public.update_idea(%L, %L)', v_id, chr(8203)), 'invalid_input', 'update_idea: a body made only of U+200B');
+  perform t.ok(t.owner_text(format('select body from public.ideas where id = %L', v_id)) = 'Solar roof tiles for every school',
+               'update_idea: the rejected edits changed nothing');
+  perform public.update_idea(v_id, 'Solar roof tiles for homes');
+  perform t.ok(t.owner_text(format('select body from public.ideas where id = %L', v_id)) = 'Solar roof tiles for homes',
+               'update_idea: a normal edit is accepted');
+  perform t.as_postgres();
+end;
+$$;
+
+-- ===========================================================================
+-- 13. One attendee cannot lock a venue out (review C3, decision D11): the per-IP join limit is 1000, not 100
+--     The SQL editor sends no request headers, so this test sets one, exactly as the API gateway would.
+--     private.client_ip() hashes the first entry of x-forwarded-for with md5; rate_events.ip holds that hash.
+-- ===========================================================================
+do $$
+declare
+  v_sid uuid := t.getu('sid3');
+  v_code text := t.get('code3');
+  v_ip text := md5('203.0.113.7');
+  v_r jsonb;
+begin
+  perform t.as_postgres();
+  perform set_config('request.headers', '{"x-forwarded-for":"203.0.113.7, 10.0.0.1"}', true);
+  perform t.ok(private.client_ip() = v_ip, 'client_ip: the first x-forwarded-for entry, hashed');
+  perform set_config('request.headers', '{"x-forwarded-for":"203.0.113.7"}', true);
+  perform t.ok(private.client_ip() = v_ip, 'client_ip: a single entry gives the same hash');
+
+  -- 10 accounts times 10 wrong codes from the venue IP: 100 failures in the last 10 minutes
+  perform t.owner_exec(format(
+    'insert into private.rate_events (kind, user_id, ip) select ''join_fail'', gen_random_uuid(), %L from generate_series(1, 100)', v_ip));
+  perform t.ok(t.owner_int(format('select count(*) from private.rate_events where kind = ''join_fail'' and ip = %L', v_ip)) = 100,
+               'the venue IP has 100 failed joins');
+
+  -- a newcomer on the same Wi-Fi, with the right code, gets in (the review's snippet B)
+  perform t.as_user(t.un1());
+  v_r := public.join_session(v_code, 'Nina');
+  perform t.ok(v_r = jsonb_build_object('ok', true, 'session_id', v_sid), 'venue IP with 100 failures: a newcomer with the right code joins');
+
+  -- the per-IP limit still exists: at 1000 failures the same IP is refused, even with the right code
+  perform t.as_postgres();
+  perform t.owner_exec(format(
+    'insert into private.rate_events (kind, user_id, ip) select ''join_fail'', gen_random_uuid(), %L from generate_series(1, 900)', v_ip));
+  perform t.as_user(t.un2());
+  v_r := public.join_session(v_code, 'Nora');
+  perform t.ok(v_r = jsonb_build_object('ok', false, 'error', 'rate_limited'), 'venue IP with 1000 failures: rate_limited');
+  perform t.ok(t.owner_int(format('select count(*) from public.session_participants where session_id = %L and user_id = %L', v_sid, t.un2())) = 0,
+               'the refused newcomer is not in the session');
+
+  -- and it was the IP that did it: the same user without the header gets in
+  perform t.as_postgres();
+  perform set_config('request.headers', '', true);
+  perform t.as_user(t.un2());
+  v_r := public.join_session(v_code, 'Nora');
+  perform t.ok(v_r = jsonb_build_object('ok', true, 'session_id', v_sid), 'the same newcomer without the IP header joins');
+  perform t.as_postgres();
 end;
 $$;
 

@@ -30,7 +30,8 @@ create table if not exists public.sessions (
   team_seconds int not null check (team_seconds between 30 and 1800),
   votes_per_user int not null check (votes_per_user between 1 and 10),
   -- real is float4: 0.99 is stored as 0.9900000095, so compare as numeric (6 digits) or the maximum is rejected
-  merge_threshold real not null default 0.85 check (merge_threshold::numeric between 0.5 and 0.99),
+  -- default 0.90, measured with the real gte-small model (D10): unrelated short phrases about one topic reach 0.897
+  merge_threshold real not null default 0.90 check (merge_threshold::numeric between 0.5 and 0.99),
   phase text not null default 'lobby' check (phase in ('lobby', 'solo', 'merging', 'team', 'results')),
   phase_started_at timestamptz,
   phase_ends_at timestamptz,

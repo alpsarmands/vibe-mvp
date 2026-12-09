@@ -153,7 +153,7 @@ SessionState keys: `id, title, prompt, join_code, anonymous, votes_per_user, sol
 - Presence: participants `track({ username })`; the lobby list comes from `session_participants` (constraint-checked names), presence only marks who is online.
 - Known limit: Realtime caches channel access per connection, so a deleted member keeps receiving hints until reconnect; DB reads stop at once.
 
-### 2.6 Edge Function `embed-idea` (`supabase/functions/embed-idea/index.ts`, deployed in the dashboard, verify JWT on)
+### 2.6 Edge Function `embed-idea` (`supabase/functions/embed-idea/index.ts`, deployed in the dashboard with "Verify JWT" OFF on purpose: the function checks the user token itself with `withSupabase({auth:'user'})`)
 - In: `POST {"idea_id": "<uuid>"}` with the user's JWT (supabase-js `functions.invoke` adds it). Out: `200 {ok:true, status:"embedded"|"skipped"}`, `400 {ok:false, error:"bad_request"}`, `500 {ok:false, error:"server_error"}`. Never echo text, SQL or stack; `console.error` details without user text or tokens.
 - Code: `withSupabase({ auth: 'user' })` from `npm:@supabase/server@1`; use only `ctx.supabase` (RLS-scoped), never `supabaseAdmin`: no secret key is needed anywhere. Module scope `const model = new Supabase.ai.Session('gte-small')`; `claim_idea_embedding` (null: skipped) then `model.run(body, { mean_pool: true, normalize: true })` then `save_idea_embedding(..., JSON.stringify(Array.from(output)))`.
 - CORS: handle `OPTIONS` yourself before the wrapper (allow headers `authorization, apikey, x-client-info, content-type`, method POST) and send `Access-Control-Allow-Origin` only when the request origin is in secret `ALLOWED_ORIGINS` (comma list: Vercel URL, `http://localhost:3000`); the wrapper's own default is `*`.
@@ -161,7 +161,7 @@ SessionState keys: `id, title, prompt, join_code, anonymous, votes_per_user, sol
 
 ### 2.7 Join flow
 1. `/join`: if `supabase.auth.getUser()` has no user, `signInAnonymously()` (anonymous users get the `authenticated` role).
-2. `rpc('join_session', {p_code: upper, spaces stripped, p_username})`. In the RPC, in order: per-user failed attempts in 10 min >= 10 or per-IP >= 100 gives `rate_limited` (IP = first `x-forwarded-for` entry from `current_setting('request.headers', true)`, best effort because it can be spoofed; Supabase Auth also caps anonymous sign-ins per IP); unknown code gives `invalid_code` and logs a failed event; `ended_at` set or phase results gives `session_closed`; caller is host or already a participant: ok (name unchanged); bad name: `invalid_username`; unique clash on `lower(username)`: `username_taken`; else insert participant.
+2. `rpc('join_session', {p_code: upper, spaces stripped, p_username})`. In the RPC, in order: per-user failed attempts in 10 min >= 10 or per-IP >= 1000 (was 100, raised by D11 / review C3) gives `rate_limited` (IP = first `x-forwarded-for` entry from `current_setting('request.headers', true)`, best effort because it can be spoofed; Supabase Auth also caps anonymous sign-ins per IP); unknown code gives `invalid_code` and logs a failed event; `ended_at` set or phase results gives `session_closed`; caller is host or already a participant: ok (name unchanged); bad name: `invalid_username`; unique clash on `lower(username)`: `username_taken`; else insert participant.
 3. Redirect to `/s/<session_id>` (host goes to `/host/<id>`).
 
 ## 3. Server-authoritative timers

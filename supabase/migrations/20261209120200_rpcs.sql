@@ -114,7 +114,7 @@ create or replace function public.create_session(
   p_team_seconds int,
   p_votes_per_user int,
   p_anonymous boolean,
-  p_merge_threshold real default 0.85
+  p_merge_threshold real default 0.90
 )
 returns jsonb
 language plpgsql
@@ -125,7 +125,7 @@ declare
   v_uid uuid := (select auth.uid());
   v_title text := btrim(coalesce(p_title, ''), E' \t\r\n');
   v_prompt text := btrim(coalesce(p_prompt, ''), E' \t\r\n');
-  v_threshold real := coalesce(p_merge_threshold, 0.85);
+  v_threshold real := coalesce(p_merge_threshold, 0.90);
   v_alphabet constant text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   v_bytes bytea;
   v_code text;
@@ -205,7 +205,9 @@ begin
     select count(*) into v_fail_ip from private.rate_events
      where kind = 'join_fail' and ip = v_ip and created_at > now() - interval '10 minutes';
   end if;
-  if v_fail_user >= 10 or v_fail_ip >= 100 then
+  -- Per user: 10 failures in 10 minutes. Per IP: 1000 (was 100, review C3: one attendee with 10 accounts could
+  -- lock a whole venue Wi-Fi out). The per-user cap is the real guard against code guessing; the IP cap is a backstop.
+  if v_fail_user >= 10 or v_fail_ip >= 1000 then
     return jsonb_build_object('ok', false, 'error', 'rate_limited');
   end if;
 
@@ -276,14 +278,16 @@ declare
   r record;
 begin
   for r in
-    select p.oid::regprocedure as sig, n.nspname as schema_name, p.proname as fn_name
+    select p.oid::regprocedure as sig, n.nspname as schema_name, p.proname as fn_name,
+           (p.prorettype = 'event_trigger'::regtype) as is_event_trigger
       from pg_catalog.pg_proc p
       join pg_catalog.pg_namespace n on n.oid = p.pronamespace
      where n.nspname in ('public', 'private')
        and p.prokind = 'f'
   loop
     execute format('revoke all on function %s from public, anon, authenticated', r.sig);
-    if r.schema_name = 'public'
+    -- Event trigger functions (Supabase's public.rls_auto_enable) cannot be called through the API: no grant (review N2).
+    if (r.schema_name = 'public' and not r.is_event_trigger)
        or r.fn_name in ('is_member', 'can_see_board', 'can_use_topic') then
       execute format('grant execute on function %s to authenticated', r.sig);
     end if;
@@ -403,14 +407,18 @@ begin
     values (v_group, r.idea_id, p_session_id, r.body, case when v_anonymous then null else r.username end);
   end loop;
 
-  -- per group: rep_text = shortest body (tie: earliest), author_count = distinct authors
+  -- per group: rep_text = shortest body among those with at least 3 letters or digits (review C2, D11),
+  -- or the shortest body if none has that many; tie: earliest. author_count = distinct authors.
+  -- The first sort key is false for a body with 3 or more [[:alnum:]] characters, so those sort first.
   update public.idea_groups g
      set rep_text = x.rep_text, author_count = x.author_count, idea_count = x.idea_count
     from (
       select m.group_id,
              count(*)::int as idea_count,
              count(distinct i.author_id)::int as author_count,
-             (array_agg(m.body order by char_length(m.body), i.created_at, i.id))[1] as rep_text
+             (array_agg(m.body order by
+                          (char_length(regexp_replace(m.body, '[^[:alnum:]]', '', 'g')) < 3),
+                          char_length(m.body), i.created_at, i.id))[1] as rep_text
         from public.idea_group_members m
         join public.ideas i on i.id = m.idea_id
        where m.session_id = p_session_id
@@ -629,6 +637,11 @@ begin
   if p_session_id is null or char_length(v_body) not between 1 and 280 then
     raise exception 'invalid_input';
   end if;
+  -- Review N3: no zero-width, bidi-control or other invisible control characters (U+200B-200F, U+202A-202E,
+  -- U+2060-2069, U+FEFF, C0 and C1 controls). Tab, CR and LF stay allowed, as before. E'' turns \u escapes into characters.
+  if v_body ~ E'[\u0001-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]' then
+    raise exception 'invalid_input';
+  end if;
   perform private.lock_participant(p_session_id);
   -- FOR SHARE: a phase change waits for writes already in flight and the other way round
   select * into v_s from public.sessions where id = p_session_id for share;
@@ -676,6 +689,10 @@ begin
     raise exception 'not_member';
   end if;
   if p_idea_id is null or char_length(v_body) not between 1 and 280 then
+    raise exception 'invalid_input';
+  end if;
+  -- Review N3: same invisible-character rule as add_idea.
+  if v_body ~ E'[\u0001-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]' then
     raise exception 'invalid_input';
   end if;
   select i.session_id into v_sid from public.ideas i where i.id = p_idea_id and i.author_id = v_uid;
@@ -1082,14 +1099,16 @@ declare
   r record;
 begin
   for r in
-    select p.oid::regprocedure as sig, n.nspname as schema_name, p.proname as fn_name
+    select p.oid::regprocedure as sig, n.nspname as schema_name, p.proname as fn_name,
+           (p.prorettype = 'event_trigger'::regtype) as is_event_trigger
       from pg_catalog.pg_proc p
       join pg_catalog.pg_namespace n on n.oid = p.pronamespace
      where n.nspname in ('public', 'private')
        and p.prokind = 'f'
   loop
     execute format('revoke all on function %s from public, anon, authenticated', r.sig);
-    if r.schema_name = 'public'
+    -- Event trigger functions (Supabase's public.rls_auto_enable) cannot be called through the API: no grant (review N2).
+    if (r.schema_name = 'public' and not r.is_event_trigger)
        or r.fn_name in ('is_member', 'can_see_board', 'can_use_topic') then
       execute format('grant execute on function %s to authenticated', r.sig);
     end if;

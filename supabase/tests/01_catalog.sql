@@ -148,6 +148,13 @@ begin
     end if;
   end loop;
 
+  -- Review N2: no event trigger function in public (Supabase's rls_auto_enable) is executable through the API.
+  perform t.ok(not exists (
+    select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = 'public' and p.prorettype = 'event_trigger'::regtype
+       and (has_function_privilege('authenticated', p.oid, 'execute') or has_function_privilege('anon', p.oid, 'execute'))),
+    'no event trigger function in public is executable by authenticated or anon');
+
   perform t.ok(
     (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
       where n.nspname = 'private' and p.proname = any (v_rls_helpers)) = 3,

@@ -13,6 +13,8 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   // Always defined at build time, so "0" is inlined and the bundler can drop lib/api.mock.ts from real builds.
   env: { NEXT_PUBLIC_API_MOCK: process.env.NEXT_PUBLIC_API_MOCK === "1" ? "1" : "0" },
+  // Dev only: lets a second browser identity (127.0.0.1 next to localhost) load the dev scripts, so one person can test host + 2 participants.
+  allowedDevOrigins: ["127.0.0.1"],
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {

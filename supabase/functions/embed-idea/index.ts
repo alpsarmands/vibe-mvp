@@ -1,4 +1,5 @@
-// Edge Function embed-idea (spec 2.6). Deploy in the Supabase dashboard with "Verify JWT" on.
+// Edge Function embed-idea (spec 2.6). Deploy in the Supabase dashboard with "Verify JWT" OFF, on purpose:
+// the function checks the user token itself with withSupabase({ auth: 'user' }).
 //
 // In:  POST {"idea_id": "<uuid>"} with the signed-in user's JWT (supabase-js functions.invoke adds it).
 // Out: 200 {ok:true,  status:"embedded"|"skipped"}

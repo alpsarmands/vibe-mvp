@@ -9,7 +9,7 @@
 -- so the cosine similarity is known exactly:
 --   e1 = axis 1, e2 = axis 2, e3 = axis 3 (cosine between two different axes = 0)
 --   v3 = 0.70710678 * e2 + 0.70710678 * e3  (cosine to e2 = 0.707107, to e1 = 0)
--- Ideas (author in brackets), all in one session S with the default threshold 0.85:
+-- Ideas (author in brackets), all in one session S with the default threshold 0.90 (no cosine between 0.85 and 0.90 exists here, so the groups are the same as at 0.85):
 --   i1 Solar roof tiles (A, e1)            i2 Rooftop solar panels (B, e1)     i5 Solar roof tiles again (A, e1)
 --   i3 Free bus tickets (A, e2)            i6 Cheaper transit (B, v3)
 --   i4 No embedding yet (B, none)          i7 Zero vector idea (A, zero vector, if the database accepts one)
@@ -205,7 +205,7 @@ end;
 $$;
 
 -- ===========================================================================
--- 3. S to the team phase: the real route, threshold 0.85
+-- 3. S to the team phase: the real route, default threshold 0.90
 -- ===========================================================================
 do $$
 declare
@@ -219,7 +219,7 @@ begin
   perform t.ok(public.advance_phase(v_sid, 'merging') ->> 'phase' = 'team', 'S reaches team');
   perform t.as_postgres();
 
-  perform t.ok(t.groups(v_sid) = 5, 'seven ideas make five groups at 0.85');
+  perform t.ok(t.groups(v_sid) = 5, 'seven ideas make five groups at the default 0.90');
   perform t.ok(t.members(v_sid) = 7, 'every idea is a member of exactly one group');
   perform t.ok((select count(distinct idea_id) from public.idea_group_members where session_id = v_sid) = 7,
                'no idea sits in two groups');
@@ -232,7 +232,7 @@ begin
   perform t.ok((select vote_total from public.idea_groups where id = v_g) = 0, 'a new group has no votes');
 
   perform t.ok(t.grp(i3) <> v_g and t.grp(i6) <> v_g and t.grp(i3) <> t.grp(i6),
-               'e2 and v3 (cosine 0.707) stay apart at 0.85');
+               'e2 and v3 (cosine 0.707) stay apart at the default 0.90');
   perform t.ok((select idea_count from public.idea_groups where id = t.grp(i3)) = 1, 'e2 group: one idea');
   perform t.ok((select idea_count from public.idea_groups where id = t.grp(i6)) = 1, 'v3 group: one idea');
   perform t.ok((select idea_count from public.idea_groups where id = t.grp(i4)) = 1, 'an idea without embedding is alone');
@@ -342,6 +342,54 @@ begin
   perform t.ok((select author_name from public.idea_group_members where idea_id = i2) is null, 'a participant who left: no name');
   perform t.ok((select author_name from public.idea_group_members where idea_id = i1) = 'Alice', 'a participant who left: the others keep theirs');
   perform t.ok((select author_count from public.idea_groups where id = t.grp(i1)) = 2, 'a participant who left: author_count still counts B');
+end;
+$$;
+
+-- ===========================================================================
+-- 4b. The group headline (rep_text): the shortest body with at least 3 letters or digits (review C2, D11);
+--     if no body in the group has that many, the shortest body, as before
+-- ===========================================================================
+do $$
+declare
+  v_r jsonb;
+  v_sid uuid;
+  v_code text;
+  i1 uuid; i2 uuid; i3 uuid; i4 uuid;
+begin
+  perform t.as_postgres();
+  insert into auth.users (id, aud, role) values ('00000000-0000-4000-8000-0000000000c4', 'authenticated', 'authenticated');
+  perform t.as_user('00000000-0000-4000-8000-0000000000c4');
+  v_r := public.create_session('Headline test', 'Prompt', 60, 60, 3, true);
+  v_sid := (v_r ->> 'session_id')::uuid;
+  v_code := v_r ->> 'join_code';
+  perform t.as_user(t.ua());
+  perform t.ok((public.join_session(v_code, 'Alice') ->> 'ok')::boolean, 'A joins the headline session');
+  perform t.as_user('00000000-0000-4000-8000-0000000000c4');
+  perform public.advance_phase(v_sid, 'lobby');
+
+  -- group 1 (axis 1): 'x' is the shortest, but only 'Solar roof tiles' has 3 letters or digits
+  -- group 2 (axis 2): neither '?!' nor 'q' has 3 letters or digits, so the shortest wins: 'q'
+  perform t.as_user(t.ua());
+  i1 := public.add_idea(v_sid, 'x');
+  i2 := public.add_idea(v_sid, 'Solar roof tiles');
+  i3 := public.add_idea(v_sid, '?!');
+  i4 := public.add_idea(v_sid, 'q');
+  perform t.ok(public.save_idea_embedding(i1, 'x', t.vec(1, 1)), 'embedding of x saved');
+  perform t.ok(public.save_idea_embedding(i2, 'Solar roof tiles', t.vec(1, 1)), 'embedding of Solar roof tiles saved');
+  perform t.ok(public.save_idea_embedding(i3, '?!', t.vec(2, 1)), 'embedding of ?! saved');
+  perform t.ok(public.save_idea_embedding(i4, 'q', t.vec(2, 1)), 'embedding of q saved');
+
+  perform t.as_user('00000000-0000-4000-8000-0000000000c4');
+  perform public.advance_phase(v_sid, 'solo');
+  perform t.ok(public.advance_phase(v_sid, 'merging') ->> 'phase' = 'team', 'the headline session reaches team');
+  perform t.as_postgres();
+
+  perform t.ok(t.groups(v_sid) = 2 and t.grp(i1) = t.grp(i2) and t.grp(i3) = t.grp(i4) and t.grp(i1) <> t.grp(i3),
+               'headline test: two groups, x with Solar roof tiles, ?! with q');
+  perform t.ok((select rep_text from public.idea_groups where id = t.grp(i1)) = 'Solar roof tiles',
+               'rep_text: x and Solar roof tiles give Solar roof tiles');
+  perform t.ok((select rep_text from public.idea_groups where id = t.grp(i3)) = 'q',
+               'rep_text: no body with 3 letters or digits gives the shortest body');
 end;
 $$;
 

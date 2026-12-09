@@ -114,7 +114,7 @@ create or replace function public.create_session(
   p_team_seconds int,
   p_votes_per_user int,
   p_anonymous boolean,
-  p_merge_threshold real default 0.90
+  p_merge_threshold real default 0.92
 )
 returns jsonb
 language plpgsql
@@ -125,7 +125,7 @@ declare
   v_uid uuid := (select auth.uid());
   v_title text := btrim(coalesce(p_title, ''), E' \t\r\n');
   v_prompt text := btrim(coalesce(p_prompt, ''), E' \t\r\n');
-  v_threshold real := coalesce(p_merge_threshold, 0.90);
+  v_threshold real := coalesce(p_merge_threshold, 0.92);
   v_alphabet constant text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   v_bytes bytea;
   v_code text;

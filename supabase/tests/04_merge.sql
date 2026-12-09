@@ -9,7 +9,7 @@
 -- so the cosine similarity is known exactly:
 --   e1 = axis 1, e2 = axis 2, e3 = axis 3 (cosine between two different axes = 0)
 --   v3 = 0.70710678 * e2 + 0.70710678 * e3  (cosine to e2 = 0.707107, to e1 = 0)
--- Ideas (author in brackets), all in one session S with the default threshold 0.90 (no cosine between 0.85 and 0.90 exists here, so the groups are the same as at 0.85):
+-- Ideas (author in brackets), all in one session S with the default threshold 0.92 (the only cosines here are 0, 0.707 and 1, so the groups are the same at any threshold from 0.75 to 0.99):
 --   i1 Solar roof tiles (A, e1)            i2 Rooftop solar panels (B, e1)     i5 Solar roof tiles again (A, e1)
 --   i3 Free bus tickets (A, e2)            i6 Cheaper transit (B, v3)
 --   i4 No embedding yet (B, none)          i7 Zero vector idea (A, zero vector, if the database accepts one)
@@ -205,7 +205,7 @@ end;
 $$;
 
 -- ===========================================================================
--- 3. S to the team phase: the real route, default threshold 0.90
+-- 3. S to the team phase: the real route, default threshold 0.92
 -- ===========================================================================
 do $$
 declare
@@ -219,7 +219,7 @@ begin
   perform t.ok(public.advance_phase(v_sid, 'merging') ->> 'phase' = 'team', 'S reaches team');
   perform t.as_postgres();
 
-  perform t.ok(t.groups(v_sid) = 5, 'seven ideas make five groups at the default 0.90');
+  perform t.ok(t.groups(v_sid) = 5, 'seven ideas make five groups at the default 0.92');
   perform t.ok(t.members(v_sid) = 7, 'every idea is a member of exactly one group');
   perform t.ok((select count(distinct idea_id) from public.idea_group_members where session_id = v_sid) = 7,
                'no idea sits in two groups');
@@ -232,7 +232,7 @@ begin
   perform t.ok((select vote_total from public.idea_groups where id = v_g) = 0, 'a new group has no votes');
 
   perform t.ok(t.grp(i3) <> v_g and t.grp(i6) <> v_g and t.grp(i3) <> t.grp(i6),
-               'e2 and v3 (cosine 0.707) stay apart at the default 0.90');
+               'e2 and v3 (cosine 0.707) stay apart at the default 0.92');
   perform t.ok((select idea_count from public.idea_groups where id = t.grp(i3)) = 1, 'e2 group: one idea');
   perform t.ok((select idea_count from public.idea_groups where id = t.grp(i6)) = 1, 'v3 group: one idea');
   perform t.ok((select idea_count from public.idea_groups where id = t.grp(i4)) = 1, 'an idea without embedding is alone');

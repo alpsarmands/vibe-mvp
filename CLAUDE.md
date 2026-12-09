@@ -17,10 +17,10 @@ Built with the `multi-agent-build` skill, **light mode** (researcher, implemente
 - No em dashes in anything a reader sees.
 
 ## Where it stands (2026-12-09)
-- Built and live on the real backend: database (3 migrations), Edge Function, UI. SQL tests 01 to 04 pass live (re-run after the D10 change).
-- Real-backend 3-browser run found one real bug: the merge threshold 0.85 merged unrelated ideas with the gte-small model. Measured and fixed (D10): default now 0.90; on 16 probe ideas exactly the 3 true duplicate pairs merge.
+- Built and live on the real backend: database (3 migrations), Edge Function, UI. SQL tests 01 to 04 pass live (04 re-run after D12).
+- Real-backend 3-browser run found one real bug: the merge threshold 0.85 merged unrelated ideas with the gte-small model. Measured and fixed (D10), then nudged to 0.92 (D12) after a second run: an unrelated idea sharing the words "Monday meeting" scored 0.907. Known limit: gte-small scores are compressed, so the gap between true and false pairs is thin (heuristic, not a guarantee).
 - Security review 2: 0 blockers, 3 concerns, all fixed (D11) and live: open redirect on login, venue join lockout, invisible characters, headline rule, API-callable event trigger function. SQL tests 01 to 04, the C1 unit test and the vote race pass. Accepted for v1: C2 full fix, ZWJ emoji, 4 notes (`docs/handoffs/backlog.md`).
-- Still to do: redeploy, finish the voting and results run, tester, product-user, gate B, push (needs a yes).
+- Production is redeployed with the D11 fixes. Still to do: finish the voting and results run, tester, product-user, gate B, push (needs a yes).
 
 ## Notes
 - `notes/log.md`: dated history. Read when resuming.
